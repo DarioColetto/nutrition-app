@@ -52,6 +52,11 @@
         },
         "serve": {
           "builder": "@angular/build:dev-server",
+          "options": {
+            "proxyConfig": "proxy.conf.json",
+            "host": "0.0.0.0",
+            "allowedHosts": true
+          },
           "configurations": {
             "production": { "buildTarget": "nutrition-app:build:production" },
             "development": { "buildTarget": "nutrition-app:build:development" }

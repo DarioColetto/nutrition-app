@@ -1,16 +1,18 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { debounceTime, distinctUntilChanged, filter, switchMap, tap } from 'rxjs';
 import { FoodsService } from '../../core/services/foods.service';
 import { OffProductSummary } from '../../core/models/nutrition.model';
+import { BarcodeScannerDialog } from './barcode-scanner.dialog';
 
 @Component({
   selector: 'app-food-search-dialog',
@@ -30,6 +32,17 @@ import { OffProductSummary } from '../../core/models/nutrition.model';
   template: `
     <h2 mat-dialog-title>Buscar alimento (Open Food Facts)</h2>
     <mat-dialog-content>
+      <button
+        mat-stroked-button
+        color="primary"
+        type="button"
+        class="scan-btn full-bleed"
+        (click)="openScanner()"
+      >
+        <mat-icon>qr_code_scanner</mat-icon>
+        Escanear código de barras
+      </button>
+
       <mat-form-field appearance="outline" class="full-bleed">
         <mat-label>Buscar</mat-label>
         <input
@@ -71,6 +84,9 @@ import { OffProductSummary } from '../../core/models/nutrition.model';
         min-width: 360px;
         max-width: 540px;
       }
+      .scan-btn {
+        margin-bottom: 12px;
+      }
       .center {
         display: grid;
         place-items: center;
@@ -84,6 +100,8 @@ import { OffProductSummary } from '../../core/models/nutrition.model';
 })
 export class FoodSearchDialog {
   private readonly foods = inject(FoodsService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snack = inject(MatSnackBar);
   private readonly dialogRef = inject(MatDialogRef<FoodSearchDialog>);
 
   readonly query = new FormControl('', { nonNullable: true });
@@ -110,6 +128,35 @@ export class FoodSearchDialog {
 
   select(product: OffProductSummary) {
     this.dialogRef.close(product);
+  }
+
+  openScanner() {
+    const ref = this.dialog.open<BarcodeScannerDialog, void, string | null>(
+      BarcodeScannerDialog,
+      { disableClose: false, autoFocus: false },
+    );
+    ref.afterClosed().subscribe((barcode) => {
+      if (!barcode) return;
+      this.lookupBarcode(barcode);
+    });
+  }
+
+  private lookupBarcode(barcode: string) {
+    this.loading.set(true);
+    this.foods.getByBarcode(barcode).subscribe({
+      next: ({ product }) => {
+        this.loading.set(false);
+        this.dialogRef.close(product);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        const msg =
+          err.status === 404
+            ? `No encontramos el producto ${barcode} en Open Food Facts.`
+            : 'Error al buscar el producto.';
+        this.snack.open(msg, 'Cerrar', { duration: 4000, panelClass: ['snack-error'] });
+      },
+    });
   }
 
   close() {
